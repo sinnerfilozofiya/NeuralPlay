@@ -26,19 +26,27 @@ This is **not** a multi-game model, a diffusion engine, or a commercial replacem
 | --- | --- |
 | [docs/PROPOSAL.md](docs/PROPOSAL.md) | Problem, method, evaluation, contribution (from the AIE623 proposal) |
 | [docs/PLAN.md](docs/PLAN.md) | Week-by-week starting plan through the December deadline |
+| [docs/CHECKLIST.md](docs/CHECKLIST.md) | Ordered roadmap to tick off, with no dates |
+| [docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md) | Reproducibility, data, baselines, and evaluation rules |
+| [docs/DATA.md](docs/DATA.md) | How to download raw data (Hugging Face, no GCS billing) |
+| [docs/GAME_LOCK.md](docs/GAME_LOCK.md) | Locked game (DemonAttack) and preprocessing contract |
+| [outputs/figures/inspect/index.html](outputs/figures/inspect/index.html) | Raw-data control panel (serve with `./scripts/serve_inspect_panel.sh`) |
 
-## Intended layout (to implement)
+## Layout
 
 ```text
-neuralplay/
-  data/raw/           # downloaded replay shards
-  data/processed/     # train windows
-  src/models.py       # encoder, decoder, recurrent dynamics
+NeuralPlay/
+  data/raw/                 # DQN replay downloads (gitignored)
+  data/processed/           # episode windows (gitignored)
+  src/models.py             # encoder, decoder, recurrent dynamics
   src/dataset.py
+  scripts/download_dqn_replay.sh
   scripts/train_vae.py
   scripts/train_dynamics.py
   scripts/play.py
   scripts/eval.py
+  configs/default.yaml
+  checkpoints/ runs/ outputs/
   requirements.txt
 ```
 

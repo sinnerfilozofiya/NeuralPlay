@@ -218,3 +218,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# NeuralPlay artifacts (keep empty dirs via .gitkeep)
+data/raw/**
+!data/raw/.gitkeep
+data/processed/**
+!data/processed/.gitkeep
+checkpoints/**
+!checkpoints/.gitkeep
+runs/**
+!runs/.gitkeep
+outputs/**
+!outputs/**/.gitkeep
+!outputs/figures/.gitkeep
+!outputs/videos/.gitkeep
+*.pt
+*.pth
+*.ckpt

@@ -1,0 +1,31 @@
+# Locked experiment settings for DemonAttack.
+project: neuralplay
+seed: 0
+device: cuda:0  # RX 7800 XT; leave cuda:1 (iGPU) unused
+
+data:
+  game: DemonAttack  # LOCKED — see docs/GAME_LOCK.md
+  raw_dir: data/raw/DemonAttack/jat/atari-demonattack
+  processed_dir: data/processed/DemonAttack
+  frame_size: 64
+  window_length: 16
+  stride: 8
+  val_ratio: 0.1
+  # Pilot processed budget (source frames from train+val). Raise later if needed.
+  max_frames: 200000
+  channels: 1  # grayscale
+  action_hints:
+    0: NOOP
+    1: FIRE
+    2: UP
+    3: RIGHT
+    4: LEFT
+    5: DOWN
+
+visual:
+  latent_dim: 128
+  batch_size: 64
+
+dynamics:
+  type: gru
+  rollout_steps: 8

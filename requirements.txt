@@ -1,0 +1,11 @@
+# ROCm 10.1 build for the RX 7800 XT (gfx1101).
+#   python3 -m venv .venv
+#   .venv/bin/python -m pip install -r requirements.txt
+#
+# Note: torch lines use AMD's index. Install HF helpers from PyPI after, or run:
+#   .venv/bin/python -m pip install huggingface_hub datasets pyarrow
+
+--index-url https://stable.repo.amd.com/rocm/whl-next/
+
+torch[device-gfx1101]==2.13.0+rocm10.1.0
+torchvision[device-gfx1101]==0.28.0+rocm10.1.0
