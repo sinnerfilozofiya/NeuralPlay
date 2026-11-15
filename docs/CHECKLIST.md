@@ -23,7 +23,7 @@ Done means: a person presses keys, the model draws the next frames, and no game 
 - [x] ROCm 10.1 is installed. PyTorch 2.13.0+rocm10.1.0 is in `.venv` (system Python 3.14, Ubuntu 26.04), built for the RX 7800 XT (`gfx1101`).
 - [x] GPU check: `torch.cuda.is_available()` is true, device 0 is `AMD Radeon RX 7800 XT`. Device 1 is the Ryzen integrated graphics; leave it unused.
 - [x] Scaffold the repo: `data/`, `src/`, `scripts/`, `configs/`, `checkpoints/`, `runs/`, `outputs/`, `requirements.txt`.
-- [ ] Fake `scripts/play.py`: show noise or a still image; keyboard prints an action id.
+- [x] Fake `scripts/play.py`: shows a processed DemonAttack frame; keys print action ids 0–5 (OpenCV window). Keys are now A/D/Space/Z/C/S for the verified actions.
 - [ ] Confirm EVREN H200 credits exist. Do not spend them until the dynamics step.
 
 ## 2. Data and game choice
@@ -39,21 +39,25 @@ Done means: a person presses keys, the model draws the next frames, and no game 
 
 ## 3. Visual model
 
-- [ ] Train a small conv VAE (or regularised autoencoder) on the 7800 XT. Latent size about **128**. Batch size 64–128.
-- [ ] Each epoch, save a real | reconstruction grid.
-- [ ] Stop when held-out frames rebuild and the player and level are recognisable.
-- [ ] Freeze the encoder and decoder. Do not keep retuning them.
-- [ ] If reconstructions are unreadable, train longer at 64×64. Do not change the architecture.
+Pilot VAE rejected: PSNR ≈ 30 but reconstructions were nearly blank (see `checkpoints/rejected/vae_pilot/REJECTED.md`). Redo in stages, following [TRAINING_PLAN.md](TRAINING_PLAN.md).
+
+- [x] Stage 0: data sanity (`scripts/check_data.py`), with frame stats and a grid. Found that the HUD dominates foreground and that the action labels are suspect.
+- [x] Stage 1: foreground metrics (fg_recall, fg_precision, fg_mse, play_recall) in `src/metrics.py` and `scripts/diagnose_stage.py`. Pilot play_recall = 0.008.
+- [x] Stage 2: overfit one batch of 64 frames (play_recall 0.98, weighted loss; MSE fails).
+- [x] Stage 3: plain MSE vs foreground-weighted loss, 5 epochs each, same seed. Also found and fixed posterior collapse from the default init (Kaiming init).
+- [x] Stage 4: full VAE run `runs/vae/stage4_weighted_full/`, early stop at epoch 22, best epoch 14.
+- [x] Gate A: val play_recall 0.936; ship and demons drawn in the right places, blurry. Frozen; `visual.checkpoint` points to it.
+- [x] Stayed at 64×64; no architecture jump (only init changed).
+- [x] Before dynamics: confirmed the DemonAttack action labels (`scripts/check_actions.py`). Found and fixed a 3-frame offset: frames were decoded from the oldest channel of the JAT 4-frame stack. Data rebuilt; the VAE is still valid (play_recall 0.934).
 
 ## 4. Dynamics and first playable
 
-- [ ] Train a GRU or LSTM: input latent `z_t`, action `a_t`, and hidden state; target is `z_{t+1}`.
-- [ ] Train with teacher forcing plus **8-step** self-rollouts.
-- [ ] Pilot on a local subset. Move the full run to EVREN H200 once one-step predictions look right.
-- [ ] Wire real `scripts/play.py`:
-  - encode one real start frame
-  - on each key: update the latent, decode, show the frame
-  - **no ALE after the start frame**
+Pilot dynamics rejected because they were trained on the blank VAE (see `checkpoints/rejected/dynamics_pilot/REJECTED.md`). Code exists; retrain after Gate A.
+
+- [ ] Train GRU dynamics: `(z_t, a_t, h_t) → z_{t+1}` (`src/models.py` DynamicsGRU).
+- [ ] Teacher forcing + **8-step** self-rollouts (`scripts/train_dynamics.py`).
+- [ ] Checkpoint under `runs/dynamics/<run_name>/`. EVREN H200 still unused.
+- [ ] `scripts/play.py --mode model`: encode start frame → key updates latent → decode → show (no ALE after start).
 - [ ] Record about 20 seconds of play, even if it is messy.
 
 ## 5. Stay playable longer

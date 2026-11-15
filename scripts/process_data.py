@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.dataset import (  # noqa: E402
+    ACTION_HINTS,
     DEFAULT_PROCESSED,
     DEFAULT_RAW,
     episode_id,
@@ -163,14 +164,8 @@ def main() -> None:
             "n_channels": 1,
             "dtype_frames": "uint8",
             "episode_ids": sorted(set(buf["episode_ids"])),
-            "action_hints": {
-                "0": "NOOP",
-                "1": "FIRE",
-                "2": "UP",
-                "3": "RIGHT",
-                "4": "LEFT",
-                "5": "DOWN",
-            },
+            "action_hints": {str(k): v for k, v in ACTION_HINTS.items()},
+            "frame_channel": "last (current frame of the JAT RGBA stack)",
         }
         out = args.out_dir / split_name
         save_split_arrays(out, buf["frames"], buf["actions"], meta)

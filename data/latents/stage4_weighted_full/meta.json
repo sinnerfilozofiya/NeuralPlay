@@ -1,0 +1,10 @@
+{
+  "vae_checkpoint": "/home/sina/Desktop/NeuralPlay/runs/vae/stage4_weighted_full/best.pt",
+  "processed_dir": "/home/sina/Desktop/NeuralPlay/data/processed/DemonAttack",
+  "splits": [
+    "train",
+    "val"
+  ],
+  "latent": "encoder mean (no sampling)",
+  "created_at_utc": "2026-11-14T16:15:15.991689+00:00"
+}

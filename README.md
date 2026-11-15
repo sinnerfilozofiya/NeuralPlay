@@ -26,6 +26,8 @@ This is **not** a multi-game model, a diffusion engine, or a commercial replacem
 | --- | --- |
 | [docs/PROPOSAL.md](docs/PROPOSAL.md) | Problem, method, evaluation, contribution (from the AIE623 proposal) |
 | [docs/PLAN.md](docs/PLAN.md) | Week-by-week starting plan through the December deadline |
+| [docs/PROJECT_STORY.md](docs/PROJECT_STORY.md) | **Central record**: what we built, what broke, how we fixed it (source for the paper and video) |
+| [docs/TRAINING_PLAN.md](docs/TRAINING_PLAN.md) | Stage-by-stage training settings and results log |
 | [docs/CHECKLIST.md](docs/CHECKLIST.md) | Ordered roadmap to tick off, with no dates |
 | [docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md) | Reproducibility, data, baselines, and evaluation rules |
 | [docs/DATA.md](docs/DATA.md) | How to download raw data (Hugging Face, no GCS billing) |

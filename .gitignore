@@ -235,3 +235,6 @@ outputs/**
 *.pt
 *.pth
 *.ckpt
+
+# Third-party reference code (DIAMOND), not part of NeuralPlay
+external/

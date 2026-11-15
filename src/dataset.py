@@ -1,7 +1,7 @@
 """DemonAttack frame–action windows from the JAT parquet dump.
 
 Contract:
-- grayscale decode from JAT packed PNG (channel 0)
+- grayscale decode from JAT packed PNG (last channel = current frame)
 - resize to 64x64
 - contiguous windows of length T (default 16)
 - windows never cross episode boundaries
@@ -27,13 +27,15 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_RAW = ROOT / "data" / "raw" / "DemonAttack" / "jat" / "atari-demonattack"
 DEFAULT_PROCESSED = ROOT / "data" / "processed" / "DemonAttack"
 
+# Verified from ship motion and new lasers in the recordings (scripts/check_actions.py);
+# matches ALE's minimal action set for DemonAttack.
 ACTION_HINTS = {
     0: "NOOP",
     1: "FIRE",
-    2: "UP",
-    3: "RIGHT",
-    4: "LEFT",
-    5: "DOWN",
+    2: "RIGHT",
+    3: "LEFT",
+    4: "RIGHTFIRE",
+    5: "LEFTFIRE",
 }
 
 
@@ -88,11 +90,12 @@ def make_episode_splits(
 
 
 def decode_frame_gray(item: dict) -> np.ndarray:
-    """Decode one JAT observation to uint8 HxW grayscale."""
-    img = Image.open(io.BytesIO(item["bytes"])).convert("RGB")
-    arr = np.asarray(img, dtype=np.uint8)
-    # JAT packs stacked grayscale into PNG channels; channel 0 is one frame.
-    return arr[:, :, 0]
+    """Decode one JAT observation to uint8 HxW grayscale (the current frame)."""
+    arr = np.asarray(Image.open(io.BytesIO(item["bytes"])), dtype=np.uint8)
+    # JAT packs 4 stacked frames into RGBA, oldest first: channel c at step t equals
+    # channel 0 at step t+c. The last channel is the current screen; channel 0 is
+    # 3 steps old and makes actions appear to act 3 frames late.
+    return arr[:, :, -1]
 
 
 def resize_gray(frame: np.ndarray, size: int = 64) -> np.ndarray:
