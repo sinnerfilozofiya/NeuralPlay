@@ -12,15 +12,61 @@ Figures live in `docs/story/figures/` and are rebuilt with `.venv/bin/python scr
 
 ## The project in one paragraph
 
-NeuralPlay is a game engine with no game inside. A neural network watches recordings of the Atari game **DemonAttack** and learns to *imagine* it. You press a key, and instead of running the real game the network draws what the next screen should look like. It follows the **World Models** recipe (Ha & Schmidhuber, 2018): one network compresses each screen into a short summary (the "eyes"), and a second network predicts how that summary changes when you press a key (the "imagination").
+NeuralPlay is a game engine with no game inside. A neural network watches recordings of the Atari game **DemonAttack** and learns to *imagine* it. You press a key, and instead of running the real game the network draws what the next screen should look like. We first built the **World Models** recipe (Ha & Schmidhuber, 2018), as proposed: one network compresses each screen into a short summary (the "eyes"), and a second network predicts how that summary changes when you press a key (the "imagination"). It worked but stayed foggy. We measured why, then built our own **diffusion** world model (inspired by DIAMOND, 2024). It draws each next screen directly from the last 4 screens and buttons, and it is sharp and controllable.
 
 ```mermaid
 flowchart LR
-    A[Real game screen<br/>64x64 pixels] -->|eyes: encoder| B[Summary<br/>128 numbers]
-    B -->|imagination: dynamics<br/>+ key pressed| C[Next summary]
-    C -->|eyes: decoder| D[Imagined next screen]
-    D -.->|repeat, no real game needed| B
+    subgraph v1 [Version 1: World Models, chapters 2-3]
+    A[Screen 64x64] -->|eyes: encoder| B[128 numbers]
+    B -->|imagination + key| C[next 128 numbers]
+    C -->|eyes: decoder| D[Imagined screen]
+    end
+    subgraph v2 [Version 2: Diffusion, chapter 3b]
+    E[Last 4 screens + 4 keys] --> F[U-Net cleans static<br/>in 3 steps]
+    F --> G[Imagined screen]
+    G -.->|becomes the newest of the 4| E
+    end
 ```
+
+## Progress at a glance
+
+The same 4 real starting screens, the same scripted player holding the same buttons, and three generations of our imagination. The real game is shown for reference; it follows its own recorded buttons.
+
+![Real game vs our three imaginations, same start and same buttons](story/figures/progress_01_side_by_side.gif)
+
+**The play window, recorded.** Left: only the neural network. Right: the real start screen. Both clips use the scripted player for 20 s from the same moment.
+
+| Version 2 — diffusion (`diff1`) | Version 1 — VAE + MDN (`d6_mdn`, temperature 0.5) |
+| --- | --- |
+| ![](story/figures/progress_04_play_window_diffusion.gif) | ![](story/figures/progress_05_play_window_mdn.gif) |
+
+Full-size videos for editing: `docs/story/figures/progress_04_play_window_diffusion.mp4` and `progress_05_play_window_mdn.mp4`.
+
+**A human playing the diffusion model** (`diff1`). No game engine runs after the first 4 real screens:
+
+| First session (54.5 s, one restart) | Second session (36.4 s) |
+| --- | --- |
+| ![](story/figures/progress_06_human_play.gif) | ![](story/figures/progress_07_human_play_diff1.gif) |
+
+Full-size videos: `progress_06_human_play.mp4`, `progress_07_human_play_diff1.mp4` (also as `my_play.mp4`).
+
+**Snapshots over 30 seconds** (4 games per model):
+
+![Real game and each model at 0, 1, 2, 5, 10, 20, 30 s](story/figures/progress_02_strip.png)
+
+**Measured over 30 seconds** (16 games each, `scripts/autoplay.py`):
+
+![Sharpness, lit pixels and obedience over 30 s, all models](story/figures/progress_03_health.png)
+
+| Milestone | What changed | What you see | Ship obeys | Button gap (ideal ≈ 20 px) |
+| --- | --- | --- | --- | --- |
+| VAE alone (ch. 2) | eyes can redraw a real screen | demons visible but smeared, 2.5× too big | — | — |
+| VAE + GRU `d3` (ch. 3) | first imagination | blurs into fog within 1–2 s | 84–98% | 19.4 px |
+| VAE + MDN `d6` (ch. 3) | samples one future instead of the average | moving smudges, never empty | 56–92% | — |
+| **Diffusion `diff1` (ch. 3b)** | **no squeeze: draws pixels from static** | **crisp ship, bullets and demons; demons too few and dim** | **90–99%** | **20.6 px** |
+| DIAMOND (reference) | same idea, its own RGB data, trained much longer | crisp and full for 30 s | 90–96% | — |
+
+To rebuild these: `.venv/bin/python scripts/make_progress_media.py` (side-by-side GIF, strip, chart) and `scripts/play.py --autopilot 20 --record <path>` (window recordings).
 
 ## Chapters and status
 
@@ -28,9 +74,10 @@ flowchart LR
 | --- | --- | --- |
 | 1 | Data: getting and preparing game recordings | ✅ done (summary plus one major bug fix below; to expand) |
 | 2 | **The eyes (VAE)**: learning to see and redraw the screen | ✅ done, documented in full below |
-| 3 | The imagination (dynamics): learning what happens next | ✅ World Models version done and measured; 🔄 diffusion version (3b): trained (`diff1`), sharp and controllable; enemies too sparse |
-| 4 | Play: pressing keys inside the imagined game | ⏳ planned |
-| 5 | Evaluation and report: measuring how long the dream holds up | ⏳ planned |
+| 3 | The imagination (dynamics): learning what happens next | ✅ World Models version done and measured |
+| 3b | **The imagination, take two: our own diffusion model** | ✅ trained (`diff1`) and measured: sharp and controllable; 🔄 enemies too sparse, improving next |
+| 4 | Play: pressing keys inside the imagined game | ✅ live play + human recordings (54.5 s, 36.4 s) |
+| 5 | Evaluation and report: measuring how long the dream holds up | ✅ frozen `diff1`; eval table + [REPORT.md](REPORT.md) |
 
 ---
 
@@ -487,7 +534,7 @@ Build our own diffusion world model, inspired by DIAMOND, step by step with the 
 .venv/bin/python scripts/play.py --dynamics-checkpoint runs/dynamics/d6_mdn/best.pt --temperature 0.5
 ```
 
-## Chapter 3b — The imagination, take two: our own diffusion model (in progress)
+## Chapter 3b — The imagination, take two: our own diffusion model
 
 ### 3b.1 The idea in plain words
 
@@ -514,11 +561,23 @@ The bug: besides per-pixel noise, training also adds a random brightness shift t
 
 The run stopped early after 57 checks (114,000 updates, about 3 h 10 min). The best was check 49, with val loss 0.0018; the loss was already almost flat by check 30. Along the recorded buttons, the ship is off by 0.2 px after 1 step, 0.7 px after 8 and 2.0 px after 32. Enemy shapes are hard to match pixel-for-pixel after 8+ steps: about 0.44 recall and 0.49 precision at 8 steps. That is expected, because a sampler picks *a* future, not *the* recorded one.
 
+![Learning curves of diff1](story/figures/diff_08_learning_curve.png)
+
+Watching it learn: the val dream grid after each check. In each block, the rows are the real future, the dream and the overlay (green = both, red = missed, blue = invented), at steps 1–32.
+
+![The dream grid improving during training](story/figures/diff_07_training_progress.gif)
+
+| After 2,000 updates | Best checkpoint (98,000 updates) |
+| --- | --- |
+| ![](story/figures/diff_01_dream_grid_epoch01.png) | ![](story/figures/diff_02_dream_grid_best.png) |
+
 ### 3b.4 Same tests as chapter 3
 
 All three tools (`autoplay.py`, `check_dynamics_actions.py`, `play.py`) now load any model through `src/world.py`. The diffusion model starts from the last 4 real screens; the latent models start from the newest one.
 
-**Buttons (held for 8 steps):** RIGHT vs LEFT ends **20.6 px** apart, against about 20 px in the real game (GRU `d3`: 19.4 px). The ship moves 1.2–1.5 px per step, like the real game.
+**Buttons (held for 8 steps):** RIGHT vs LEFT ends **20.6 px** apart, against about 20 px in the real game (GRU `d3`: 19.4 px). The ship moves 1.2–1.5 px per step, like the real game. With FIRE held, a bullet leaves the ship and climbs.
+
+![Holding one button for 8 imagined steps (diffusion)](story/figures/diff_03_held_buttons.png)
 
 **30-second scripted play (16 games):**
 
@@ -530,20 +589,132 @@ All three tools (`autoplay.py`, `check_dynamics_actions.py`, `play.py`) now load
 | **Diffusion `diff1`** | **25 / 15 / 16** | **62 / 55 / 58** | **85–97%** | **90–99%** |
 | DIAMOND (its own data, RGB) | 38 / 29 / 15 | 119 / 116 / 90 | 96–100% | 90–96% |
 
-![diff1 30-second play](../outputs/figures/autoplay/diff1/sheet.png)
+![diff1 30-second play: real start, then 1–30 s](story/figures/diff_04_longplay_sheet.png)
+
+![diff1 30-second play, game 1](story/figures/diff_06_longplay.gif)
 
 What it means in plain words:
 - **The fog is gone.** Objects are small and crisp, like the real game. The MDN's high "enemy px" was smudge area, not enemies.
 - **The ship is now right.** It is always there, moves the right amount and obeys about 95% of the time, for the whole 30 seconds.
 - **The weak point is enemies.** About 1–2 demons are drawn where the real game has 3, and they are dimmer (peak about 56 vs 93). Doing more cleaning steps per frame (5 or 10 instead of 3) did not help, and 1 step lost the ship. So the problem is in the model or the data, not the drawing.
 
-## Chapter 4 — Play — planned
+### 3b.5 Lessons
 
-Start from one real screen, then only the networks run. Measure frames per second, input delay, and how many seconds the game stays believable and controllable. Record about 20–60 seconds of play video.
+1. **Removing the squeeze removed the fog.** The same data and the same GPU gave crisp objects as soon as the model drew pixels instead of 128 numbers.
+2. **Copy the details from the code, not the paper.** One missing line (total noise in the scalings) made the first version worse than copying the last frame.
+3. **The ship is easy, the demons are hard.** The ship is controlled by the buttons and always in the same row. Demons move on their own and are 1–2 px thin at 64×64, so they are the first thing a small model drops.
 
-## Chapter 5 — Evaluation and report — planned
+### 3b.6 `diff2` with context noise — did not help
 
-Use the untouched **test** episodes once at the end. Report errors at 1, 8 and 32 steps ahead, controllability, speed and memory use. Write up the failures honestly: drift, ghost enemies, vanishing objects.
+`diff1` was trained on perfect remembered screens. In long play the memories are its own drawings, which are a little wrong, and enemies fade. GameNGen's fix: during training, add a small blur (Gaussian std 0.1) to the 4 remembered frames. We started from `diff1` and trained 38 checks (best = check 30, val loss 0.0020).
+
+**30-second scripted play (same player, same starts):**
+
+| Model | Peak 1 s / 6 s / 30 s | Enemy px 1 s / 6 s / 30 s | Ship obeys | Button gap |
+| --- | --- | --- | --- | --- |
+| Real game | 93 | 44 | — | ~20 px |
+| **`diff1` (keep)** | **62 / 55 / 58** | **25 / 15 / 16** | **94–98%** | **20.6 px** |
+| `diff2` (context noise 0.1) | 57 / 42 / 38 | 19 / 8 / 4 | 96–98% | 21.2 px |
+
+Ship control stayed excellent. Enemies got **worse**, not better: by 30 s the world is almost empty. Short val dreams during training looked similar to `diff1`, so the selection metric (denoising loss) did not warn us. The long-play test did.
+
+**Lesson:** random blur on the remembered screens is not the same as the model's own mistakes. Keep `diff1` as the playable checkpoint. Next candidates: DIAMOND-style training that feeds the model's own drawings back for 1 extra step; a wider model; or stop improving quality and write the evaluation table for the paper.
+
+```bash
+.venv/bin/python scripts/train_diffusion.py --run-name diff2 --context-noise 0.1 \
+  --init runs/diffusion/diff1/best.pt --epochs 40
+.venv/bin/python scripts/autoplay.py --dynamics runs/diffusion/diff2/best.pt
+```
+
+### 3b.7 Reproduce chapter 3b
+
+```bash
+.venv/bin/python scripts/train_diffusion.py --overfit-batch 16 --overfit-steps 1500   # memorisation gate
+.venv/bin/python scripts/train_diffusion.py --run-name diff1 --epochs 60              # ~3 h on RX 7800 XT
+.venv/bin/python scripts/check_dynamics_actions.py --dynamics runs/diffusion/diff1/best.pt
+.venv/bin/python scripts/autoplay.py --dynamics runs/diffusion/diff1/best.pt
+.venv/bin/python scripts/make_progress_media.py
+.venv/bin/python scripts/make_story_figures.py
+.venv/bin/python scripts/play.py --dynamics-checkpoint runs/diffusion/diff1/best.pt                 # play it
+.venv/bin/python scripts/play.py --dynamics-checkpoint runs/diffusion/diff1/best.pt --record my_run # record yourself
+```
+
+## Chapter 4 — Play — in progress
+
+`scripts/play.py` runs any of our models live at 15 steps per second. It starts from the last 4 real screens, then only the network runs, with no game engine. Hold A/D or the arrows to move and Space to fire; P pauses, R restarts from a new real moment, and Q quits. `--record <path>` saves the window as an MP4 (for the video) and a half-size GIF (for the docs). `--autopilot <seconds>` lets the scripted player hold the buttons, which is how the clips in "Progress at a glance" were made.
+
+### 4.1 Human sessions (diffusion `diff1`)
+
+Two keyboard sessions with no game engine after the start:
+
+| Clip | Command / path | Length |
+| --- | --- | --- |
+| 1 | `progress_06_human_play` | 817 frames, 54.5 s, one restart |
+| 2 | `my_play` → also copied to `progress_07_human_play_diff1` | 546 frames, 36.4 s |
+
+What a person sees:
+
+- **The ship follows the keys right away**, with no visible delay at 15 steps per second. Space launches a bullet from the ship.
+- **Demons stay sharp, move and attack.** The model draws their twin lasers coming down, a behaviour it learned from the recordings.
+- **The score fades.** After about 10 s the 4-digit score at the top breaks into 1–2 blurry digits. The model never learned to count points; it only copies what the score area looked like.
+- **Demons thin out**, as the 30-second test measured: often 1–2 on screen instead of 3.
+
+| 0.1 s after a restart | 16.5 s later |
+| --- | --- |
+| ![](story/figures/progress_06_human_play_t0.png) | ![](story/figures/progress_06_human_play_t1.png) |
+
+Still to do: measure frames per second, input delay and memory while playing.
+
+## Chapter 5 — Evaluation and report
+
+### 5.1 Freeze
+
+The demo checkpoint is **`runs/diffusion/diff1/best.pt`**. See `runs/diffusion/diff1/FROZEN.md`. Config pointer: `imagination.checkpoint` in `configs/default.yaml`. Do not overwrite this run; new ideas get a new folder.
+
+### 5.2 Metric table (val, 256 starts, recorded actions)
+
+Produced by `scripts/eval.py`. Tracked copy: [eval/diff1_table.md](eval/diff1_table.md). Short write-up: [REPORT.md](REPORT.md).
+
+| Horizon | PSNR ↑ | SSIM ↑ | play_recall ↑ | Ship err ↓ |
+| --- | --- | --- | --- | --- |
+| 1 | 40.1 dB | 0.983 | 0.83 | 0.22 px |
+| 8 | 25.0 dB | 0.906 | 0.42 | 0.69 px |
+| 32 | 31.3 dB | 0.881 | 0.27 | 2.05 px |
+
+Control: RIGHT−LEFT **20.6 px** (PASS). Efficiency: **3.58M params, 124 MB, 102 fps** on RX 7800 XT (need 15). Playability: ship obeys 94–98% for 30 s; enemies thin out (peak 62→58 vs real 93).
+
+**Note on PSNR:** at 32 steps PSNR can look “better” than at 8 while play_recall is worse, because an emptier (blacker) dream matches the dark background. Prefer play_recall, ship error, and looking at the pictures.
+
+LPIPS was not measured (optional package; checklist allows dropping it). Numbers above are on **val**. After freeze, the **test** split was run once: SSIM 0.979 / 0.911 / 0.879 and play_recall 0.81 / 0.41 / 0.27 at 1 / 8 / 32 steps (close to val). One-step PSNR on test is lower (26 dB) because those games are busier; SSIM is the more stable score. Tables: [eval/diff1_test_table.md](eval/diff1_test_table.md).
+
+### 5.3 Video materials
+
+| Clip | Path |
+| --- | --- |
+| Side-by-side progress GIF | `docs/story/figures/progress_01_side_by_side.gif` |
+| Human play 54.5 s | `docs/story/figures/progress_06_human_play.mp4` |
+| Human play 36.4 s | `docs/story/figures/progress_07_human_play_diff1.mp4` |
+| Scripted 30 s sheet | `docs/story/figures/diff_04_longplay_sheet.png` |
+
+### 5.4 Reproduce eval
+
+```bash
+.venv/bin/python scripts/eval.py --checkpoint runs/diffusion/diff1/best.pt
+```
+
+---
+
+## Chapter 6 — A second game: UpNDown
+
+DemonAttack is frozen. The other downloaded Atari dumps were still sitting in `data/raw/`. KungFuMaster has 14 actions and short, messy episodes. Mario is a different file format. **UpNDown** uses the same JAT parquet layout as DemonAttack, 6 buttons, and long episodes, and it was the other proposal candidate.
+
+We reused the DemonAttack preprocessor (`--game UpNDown`): last JAT channel, 64×64 gray, windows of 16. The pictures are the road, the cars, and the flags. One trap: the generic Atari button list says 3 RIGHT and 4 LEFT. ALE's real UpNDown set is **NOOP, FIRE, UP, DOWN, UPFIRE, DOWNFIRE**. We checked that in `ale_py` and in the recordings (UP and DOWN scroll the road opposite ways; FIRE hops the bright car). Details: [GAME_LOCK_UPNDOWN.md](GAME_LOCK_UPNDOWN.md).
+
+The diffusion memorisation gate passed on this data (16 samples, 0.7% of copy-last). Next is the long train, about 3 hours, in a new folder `runs/diffusion/upndown_diff1`. DemonAttack `diff1` stays untouched.
+
+```bash
+.venv/bin/python scripts/train_diffusion.py --config configs/upndown.yaml --run-name upndown_diff1 --epochs 60
+```
 
 ---
 
@@ -567,6 +738,10 @@ Use the untouched **test** episodes once at the end. Report errors at 1, 8 and 3
 | **Initialisation** | The random starting values of the network's weights |
 | **Gate** | A pass/fail check before moving to the next step |
 | **Train / val / test** | Data to learn from / to choose settings / to report at the very end |
+| **Diffusion model** | Draws a picture by starting from static and cleaning it step by step |
+| **Context** | The last 4 screens and buttons the diffusion model looks at |
+| **Denoising step** | One cleaning pass; we use 3 per imagined screen |
+| **Dream / rollout** | Letting the model feed on its own drawings, step after step |
 
 ## Appendix B — Where things are
 
@@ -575,8 +750,16 @@ Use the untouched **test** episodes once at the end. Report errors at 1, 8 and 3
 | Stage-by-stage training log | [TRAINING_PLAN.md](TRAINING_PLAN.md) |
 | Roadmap checklist | [CHECKLIST.md](CHECKLIST.md) |
 | Game lock and action labels | [GAME_LOCK.md](GAME_LOCK.md) |
+| Second game (UpNDown) | [GAME_LOCK_UPNDOWN.md](GAME_LOCK_UPNDOWN.md) |
 | Final eyes (frozen) | `runs/vae/stage4_weighted_full/best.pt` (see `FROZEN.md` there) |
 | All VAE runs, including failures | `runs/vae/` (14 runs) |
 | Rejected pilots | `checkpoints/rejected/` |
+| Imagination runs (World Models) | `runs/dynamics/` (`d3_actions`, `d5_long32`, `d6_mdn`, ...) |
+| Diffusion model and runs | `src/diffusion.py`, `scripts/train_diffusion.py`, `runs/diffusion/diff1/` |
+| One play interface for all models | `src/world.py` |
 | Story figures | `docs/story/figures/`, rebuilt by `scripts/make_story_figures.py` |
+| Progress GIFs, strip, chart, recordings | `docs/story/figures/progress_*`, made by `scripts/make_progress_media.py` and `play.py --record` |
+| Frozen demo checkpoint | `runs/diffusion/diff1/best.pt` (+ `FROZEN.md`) |
+| Eval table | `docs/eval/diff1_table.md` / `scripts/eval.py` |
+| Short report | [REPORT.md](REPORT.md) |
 | Live viewer | `scripts/view_vae.py` |

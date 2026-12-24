@@ -3,7 +3,7 @@
 #   .venv/bin/python -m pip install -r requirements.txt
 #
 # Then install PyPI helpers (this file's AMD index does not host them):
-#   .venv/bin/python -m pip install huggingface_hub datasets pyarrow pyyaml opencv-python matplotlib pygame-ce
+#   .venv/bin/python -m pip install huggingface_hub datasets pyarrow pyyaml opencv-python matplotlib pygame-ce lpips gymnasium ale-py
 
 --index-url https://stable.repo.amd.com/rocm/whl-next/
 

@@ -7,6 +7,8 @@ written from scratch for this project:
     input channels), the noise level and the buttons, and predicts the clean next frame
   - training: take a real next frame, add a random amount of noise, ask for the clean frame back
   - imagination: start from pure noise and clean it in a few steps (3 is enough for Atari)
+  - optional context noise (GameNGen): during training, also blur the remembered screens a little,
+    so the model learns to keep drawing from slightly wrong memories (what happens in long play)
 
 Frames are in [-1, 1], shape [B, C, H, W]; contexts are [B, n_context, C, H, W].
 """
@@ -38,6 +40,10 @@ class DiffusionConfig:
     train_sigma_scale: float = 1.2
     train_sigma_min: float = 2e-3
     train_sigma_max: float = 20.0
+    # GameNGen-style: std of Gaussian added to context frames during training (0 = off).
+    # Frames live in [-1, 1]; 0.1 is a small but visible smudge — enough to practise on
+    # imperfect memories without hiding the real content.
+    context_noise: float = 0.0
     # sampling schedule
     sample_steps: int = 3
     sample_sigma_min: float = 2e-3
@@ -169,6 +175,12 @@ class DiffusionWorldModel(nn.Module):
         d = (c_skip * x_noisy + c_out * out).clamp(-1, 1)
         return d.add(1).mul(127.5).round().div(127.5).sub(1)
 
+    def corrupt_context(self, context: torch.Tensor) -> torch.Tensor:
+        """Blur the remembered screens a little (training only). Sampling leaves them alone."""
+        if self.cfg.context_noise <= 0:
+            return context
+        return (context + self.cfg.context_noise * torch.randn_like(context)).clamp(-1, 1)
+
     def loss(self, target, context, actions) -> torch.Tensor:
         """Add random noise to the real next frame and score how well the network removes it."""
         cfg, b = self.cfg, target.size(0)
@@ -176,7 +188,7 @@ class DiffusionWorldModel(nn.Module):
         sigma = sigma.clamp(cfg.train_sigma_min, cfg.train_sigma_max)
         offset = cfg.sigma_offset_noise * torch.randn(b, target.size(1), 1, 1, device=target.device)
         x_noisy = target + offset + torch.randn_like(target) * sigma.view(-1, 1, 1, 1)
-        pred, c_skip, c_out = self._predict(x_noisy, sigma, context, actions)
+        pred, c_skip, c_out = self._predict(x_noisy, sigma, self.corrupt_context(context), actions)
         return F.mse_loss(pred, (target - c_skip * x_noisy) / c_out)
 
     def sigmas(self, device) -> torch.Tensor:

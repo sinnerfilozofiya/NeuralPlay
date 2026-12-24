@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Build processed DemonAttack windows under data/processed/DemonAttack/.
+"""Build processed Atari windows under data/processed/<game>/.
 
 Example (small pilot set ~200k source frames):
   .venv/bin/python scripts/process_data.py --max-frames 200000 --preview
+  .venv/bin/python scripts/process_data.py --game UpNDown --max-frames 200000 --preview
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from src.dataset import (  # noqa: E402
     ACTION_HINTS,
     DEFAULT_PROCESSED,
     DEFAULT_RAW,
+    GAME_ACTION_HINTS,
     episode_id,
     iter_windows,
     list_episodes,
@@ -28,11 +30,23 @@ from src.dataset import (  # noqa: E402
     save_split_arrays,
 )
 
+GAMES = {
+    "DemonAttack": {
+        "raw": DEFAULT_RAW,
+        "out": DEFAULT_PROCESSED,
+    },
+    "UpNDown": {
+        "raw": ROOT / "data" / "raw" / "UpNDown" / "jat" / "atari-upndown",
+        "out": ROOT / "data" / "processed" / "UpNDown",
+    },
+}
+
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--raw-dir", type=Path, default=DEFAULT_RAW)
-    p.add_argument("--out-dir", type=Path, default=DEFAULT_PROCESSED)
+    p.add_argument("--game", choices=tuple(GAMES), default="DemonAttack")
+    p.add_argument("--raw-dir", type=Path, default=None)
+    p.add_argument("--out-dir", type=Path, default=None)
     p.add_argument("--frame-size", type=int, default=64)
     p.add_argument("--window-length", type=int, default=16)
     p.add_argument("--stride", type=int, default=8)
@@ -72,6 +86,10 @@ def add_windows(
 
 def main() -> None:
     args = parse_args()
+    spec = GAMES[args.game]
+    args.raw_dir = args.raw_dir or spec["raw"]
+    args.out_dir = args.out_dir or spec["out"]
+    hints = GAME_ACTION_HINTS[args.game]
     episodes = list_episodes(args.raw_dir)
     if not episodes:
         raise SystemExit(f"No episodes under {args.raw_dir}")
@@ -139,7 +157,7 @@ def main() -> None:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     manifest = {
-        "game": "DemonAttack",
+        "game": args.game,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "raw_dir": str(args.raw_dir.resolve()),
         "frame_size": args.frame_size,
@@ -164,7 +182,7 @@ def main() -> None:
             "n_channels": 1,
             "dtype_frames": "uint8",
             "episode_ids": sorted(set(buf["episode_ids"])),
-            "action_hints": {str(k): v for k, v in ACTION_HINTS.items()},
+            "action_hints": {str(k): v for k, v in hints.items()},
             "frame_channel": "last (current frame of the JAT RGBA stack)",
         }
         out = args.out_dir / split_name

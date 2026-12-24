@@ -50,9 +50,10 @@ python scripts/download_hf_raw.py kungfumaster
 
 ```bash
 .venv/bin/python scripts/process_data.py --max-frames 200000 --preview
+.venv/bin/python scripts/process_data.py --game UpNDown --max-frames 200000 --preview
 ```
 
-   Output: `data/processed/DemonAttack/{train,val,test}/` plus `manifest.json`.
+   Output: `data/processed/<game>/{train,val,test}/` plus `manifest.json`. DemonAttack stays the default.
 5. Keep raw/processed data out of git (see `.gitignore`).
 
 ## Legacy GCS path (usually blocked)

@@ -1,0 +1,15 @@
+{
+  "checkpoint": "runs/diffusion/diff1/best.pt",
+  "fps": 15,
+  "steps": 290,
+  "video_driver": "x11",
+  "read_to_shown_ms": {
+    "mean": 13.123036937927596,
+    "p50": 13.055573999963599,
+    "p95": 13.899178000031043,
+    "max": 15.692856999976357
+  },
+  "tick_ms": 66.66666666666667,
+  "press_to_shown_ms_mean": 46.45637027126093,
+  "press_to_shown_ms_worst": 80.56584466669771
+}

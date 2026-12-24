@@ -102,6 +102,32 @@ def ship_x(frames_u8: np.ndarray, max_cols: int = 8) -> np.ndarray:
     return np.where((count >= 2) & (count <= max_cols), x, np.nan)
 
 
+def psnr(recon: torch.Tensor, target: torch.Tensor) -> float:
+    """Peak signal-to-noise ratio for frames in [0, 1]. Higher is closer to the real pixels."""
+    mse = float(((recon - target) ** 2).mean())
+    return float(10 * np.log10(1.0 / max(mse, 1e-12)))
+
+
+def ssim(recon: torch.Tensor, target: torch.Tensor) -> float:
+    """Structural similarity for frames in [0, 1], shape [N,1,H,W] or [N,H,W]. Mean over the batch.
+
+    Plain 7×7 average windows (no extra packages). 1 = identical structure; 0 = unrelated.
+    """
+    if recon.dim() == 3:
+        recon, target = recon.unsqueeze(1), target.unsqueeze(1)
+    c1, c2 = 0.01**2, 0.03**2
+    w = torch.ones(1, 1, 7, 7, device=recon.device, dtype=recon.dtype) / 49
+    pad = 3
+    mu_x = torch.nn.functional.conv2d(recon, w, padding=pad)
+    mu_y = torch.nn.functional.conv2d(target, w, padding=pad)
+    sig_x = torch.nn.functional.conv2d(recon * recon, w, padding=pad) - mu_x * mu_x
+    sig_y = torch.nn.functional.conv2d(target * target, w, padding=pad) - mu_y * mu_y
+    sig_xy = torch.nn.functional.conv2d(recon * target, w, padding=pad) - mu_x * mu_y
+    num = (2 * mu_x * mu_y + c1) * (2 * sig_xy + c2)
+    den = (mu_x * mu_x + mu_y * mu_y + c1) * (sig_x + sig_y + c2)
+    return float((num / den).mean())
+
+
 def error_overlay(recon: np.ndarray, target: np.ndarray, thresh: float = FG_THRESH) -> np.ndarray:
     """RGB uint8 [H,W,3]: green = drawn correctly, red = missed, blue = drawn but not real."""
     real = target > thresh

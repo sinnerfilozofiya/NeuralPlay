@@ -12,7 +12,7 @@ Adapted from the local draft `~/Desktop/hacettepe-studies/AI/NEURALPLAY_PLAN.md`
 | Local **RX 7800 XT + Ubuntu 24.04** | Setup, data, VAE, play loop, evaluation |
 | **EVREN H200** | Heavy dynamics training only |
 
-Do **not** start a second game, a diffusion model, or a multi-game experiment.
+Do **not** start a second game or a multi-game experiment. A diffusion model was added only after the proposed World Models version was finished and measured (see [REPORT.md](REPORT.md)).
 
 ---
 

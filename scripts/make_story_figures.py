@@ -49,7 +49,14 @@ COPIES = {
     "dyn_08_where_detail_is_lost.png": "outputs/figures/bottleneck/pipeline_detail.png",
     "dyn_09_diamond_reference_sheet.png": "outputs/figures/autoplay/diamond_reference/sheet.png",
     "dyn_10_diamond_reference_play.gif": "outputs/figures/autoplay/diamond_reference/play.gif",
+    "diff_01_dream_grid_epoch01.png": "runs/diffusion/diff1/grids/epoch_001.png",
+    "diff_02_dream_grid_best.png": "runs/diffusion/diff1/grids/epoch_049.png",
+    "diff_03_held_buttons.png": "outputs/figures/check_dynamics_actions/diff1/held_buttons.png",
+    "diff_04_longplay_sheet.png": "outputs/figures/autoplay/diff1/sheet.png",
+    "diff_05_longplay_health.png": "outputs/figures/autoplay/diff1/health.png",
+    "diff_06_longplay.gif": "outputs/figures/autoplay/diff1/play.gif",
 }
+# progress_*.{gif,png,mp4} are made by scripts/make_progress_media.py and play.py --record.
 
 
 def read_log(path: Path) -> list[dict]:
@@ -104,6 +111,57 @@ def psnr_vs_play_recall() -> None:
     plt.close(fig)
 
 
+def diffusion_training_gif(run: str = "diff1", every: int = 4, scale: float = 0.6) -> None:
+    """The val dream grid after each check, so you can watch the model learn."""
+    from PIL import Image, ImageDraw
+
+    paths = sorted((ROOT / "runs/diffusion" / run / "grids").glob("epoch_*.png"))
+    if not paths:
+        print(f"missing: runs/diffusion/{run}/grids")
+        return
+    keep = paths[:4] + paths[4::every]
+    frames = []
+    for p in keep:
+        im = Image.open(p).convert("RGB")
+        im = im.resize((int(im.width * scale), int(im.height * scale)), Image.NEAREST)
+        canvas = Image.new("RGB", (im.width, im.height + 24), (18, 18, 18))
+        canvas.paste(im, (0, 24))
+        ep = int(p.stem.split("_")[1])
+        ImageDraw.Draw(canvas).text((6, 5), f"after {ep * 2000:,} updates (check {ep})   rows: real | dream | overlay",
+                                    fill=(255, 220, 120))
+        frames.append(canvas)
+    durations = [700] * (len(frames) - 1) + [2500]
+    frames[0].save(OUT / "diff_07_training_progress.gif", save_all=True, append_images=frames[1:],
+                   duration=durations, loop=0, optimize=True)
+
+
+def diffusion_learning_curve(run: str = "diff1") -> None:
+    p = ROOT / "runs/diffusion" / run / "log.csv"
+    if not p.is_file():
+        print(f"missing: {p}")
+        return
+    rows = read_log(p)
+    ep = [r["epoch"] for r in rows]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
+    axes[0].plot(ep, [r["val_loss"] for r in rows], "o-", ms=3, label="val denoising loss")
+    axes[0].plot(ep, [r["train_loss"] for r in rows], "-", color="gray", alpha=0.6, label="train loss")
+    axes[0].set_yscale("log")
+    axes[0].set_xlabel("check (2,000 updates each)")
+    axes[0].legend(fontsize=8)
+    axes[0].set_title("Denoising loss")
+    for h, c in ((1, "tab:green"), (8, "tab:orange"), (32, "tab:red")):
+        axes[1].plot(ep, [r[f"val_play_recall_h{h}"] for r in rows], "-", color=c, label=f"recall, {h} step(s)")
+        axes[1].plot(ep, [r[f"val_play_precision_h{h}"] for r in rows], "--", color=c, label=f"precision, {h} step(s)")
+    axes[1].set_ylim(0, 1)
+    axes[1].set_xlabel("check (2,000 updates each)")
+    axes[1].legend(fontsize=7, ncol=2)
+    axes[1].set_title("Dreams along the recorded buttons (val)")
+    fig.suptitle(f"Diffusion training run {run}")
+    fig.tight_layout()
+    fig.savefig(OUT / "diff_08_learning_curve.png", dpi=120)
+    plt.close(fig)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for dst, src in COPIES.items():
@@ -114,6 +172,8 @@ def main() -> None:
             print(f"missing: {src}")
     learning_curve()
     psnr_vs_play_recall()
+    diffusion_training_gif()
+    diffusion_learning_curve()
     print(f"Wrote {OUT}")
 
 

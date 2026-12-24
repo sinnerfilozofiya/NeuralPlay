@@ -25,10 +25,20 @@ sys.path.insert(0, str(ROOT))
 
 from src.dataset import ACTION_HINTS, DEFAULT_PROCESSED  # noqa: E402
 
+
+def action_hints_for(processed_dir: Path) -> dict[int, str]:
+    meta = processed_dir / "train" / "meta.json"
+    if meta.is_file():
+        raw = json.loads(meta.read_text()).get("action_hints") or {}
+        if raw:
+            return {int(k): v for k, v in raw.items()}
+    return ACTION_HINTS
+
 SPLITS = ("train", "val", "test")
 
 
-def split_stats(frames: np.ndarray, actions: np.ndarray, fg_thresh_u8: int, chunk: int = 512) -> dict:
+def split_stats(frames: np.ndarray, actions: np.ndarray, fg_thresh_u8: int, hints: dict[int, str],
+                chunk: int = 512) -> dict:
     """frames: uint8 [N,T,H,W] (memory-mapped), actions: [N,T]."""
     n, t, h, w = frames.shape
     hist = np.zeros(256, dtype=np.int64)
@@ -47,7 +57,7 @@ def split_stats(frames: np.ndarray, actions: np.ndarray, fg_thresh_u8: int, chun
     total = hist.sum()
     values = np.arange(256)
     mean = float((hist * values).sum() / total) / 255.0
-    act_counts = np.bincount(np.asarray(actions).reshape(-1), minlength=len(ACTION_HINTS))
+    act_counts = np.bincount(np.asarray(actions).reshape(-1), minlength=len(hints))
     return {
         "windows": int(n),
         "window_length": int(t),
@@ -66,7 +76,7 @@ def split_stats(frames: np.ndarray, actions: np.ndarray, fg_thresh_u8: int, chun
         "flash_frames_fg_over_30pct": float((fg_frac > 0.3).mean()),
         "identical_consecutive_frames": float(identical_next / max(pairs, 1)),
         "action_share": {
-            f"{i}_{ACTION_HINTS[i]}": float(c / act_counts.sum()) for i, c in enumerate(act_counts)
+            f"{i}_{hints[i]}": float(c / act_counts.sum()) for i, c in enumerate(act_counts)
         },
         "_hist": hist,
     }
@@ -137,7 +147,7 @@ def save_histogram(hists: dict[str, np.ndarray], out_path: Path, fg_thresh_u8: i
     ax.axvline(fg_thresh_u8 / 255.0, color="k", ls="--", lw=1, label="fg threshold")
     ax.set_xlabel("pixel value")
     ax.set_ylabel("share of pixels (log)")
-    ax.set_title("DemonAttack processed pixel histogram")
+    ax.set_title(f"{out_path.parent.name} processed pixel histogram")
     ax.legend()
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
@@ -163,6 +173,7 @@ def main() -> None:
     args = parse_args()
     fg_u8 = int(round(args.fg_thresh * 255))
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    hints = action_hints_for(args.processed_dir)
 
     report: dict = {"processed_dir": str(args.processed_dir), "fg_thresh": args.fg_thresh, "splits": {}}
     hists = {}
@@ -171,7 +182,7 @@ def main() -> None:
         d = args.processed_dir / name
         frames = np.load(d / "frames.npy", mmap_mode="r")
         actions = np.load(d / "actions.npy", mmap_mode="r")
-        stats = split_stats(frames, actions, fg_u8)
+        stats = split_stats(frames, actions, fg_u8, hints)
         hists[name] = stats.pop("_hist")
         report["splits"][name] = stats
         split_frames[name] = frames

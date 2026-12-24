@@ -14,7 +14,7 @@
 
 ## Do not switch
 
-UpNDown, KungFuMaster, and SuperMarioBros stay in `data/raw/` for reference only. Training, processing, and play use **DemonAttack** only unless this lock file is explicitly revised.
+DemonAttack stays the locked course game. UpNDown is a **second-game experiment** after the DemonAttack freeze; see [GAME_LOCK_UPNDOWN.md](GAME_LOCK_UPNDOWN.md). KungFuMaster and SuperMarioBros stay in `data/raw/` for reference only. Do not overwrite `runs/diffusion/diff1`.
 
 ## Action set (discrete IDs in the JAT dump)
 

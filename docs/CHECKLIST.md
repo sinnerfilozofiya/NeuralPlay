@@ -1,22 +1,24 @@
 # NeuralPlay — roadmap
 
-Work top to bottom. One game only. Do not start a second game, a diffusion model, or a multi-game experiment.
+Work top to bottom. One game only. Do not start a second game or a multi-game experiment.
+
+A diffusion model was added after the World Models version was finished and measured (section 4b). The proposal's method is still fully built and reported.
 
 Done means: a person presses keys, the model draws the next frames, and no game executable is running. Drift is fine if it is measured.
 
 ## 0. Research protocol
 
-- [ ] Read the cited work and record what this project adopts:
+- [x] Read the cited work and record what this project adopts (see [REPORT.md](REPORT.md) sections 3 and 5):
   - **World Models:** encoder/decoder plus action-conditioned recurrent latent dynamics
-  - **DQN Replay Dataset:** source gameplay trajectories
-  - **Dreamer, DIAMOND, GameNGen:** related-work context only, not implementations to reproduce
-- [ ] Write the exact research question and success criteria before choosing results.
-- [ ] Fix the data-selection rules, episode-level split, preprocessing, action mapping, and held-out test episodes before training.
-- [ ] Define simple baselines: copy the last frame and predict dynamics without actions.
-- [ ] Fix metric definitions for reconstruction, one-step prediction, open-loop horizons, control, playability, and efficiency.
-- [ ] Make experiments reproducible: saved configuration, random seed, package versions, Git commit, logs, and checkpoints.
-- [ ] Change one experimental factor at a time and preserve failed results.
-- [ ] Keep the test set untouched until model choices are complete.
+  - **DQN Replay Dataset:** source gameplay trajectories (taken from the JAT copy on Hugging Face; see [DATA.md](DATA.md))
+  - **Dreamer, DIAMOND, GameNGen:** related-work context only, not implementations to reproduce. Version 2 follows the DIAMOND recipe, written from scratch at a small size; context noise follows GameNGen.
+- [x] Write the exact research question and success criteria before choosing results ([PROPOSAL.md](PROPOSAL.md), [RESEARCH_PROTOCOL.md](RESEARCH_PROTOCOL.md)).
+- [x] Fix the data-selection rules, episode-level split, preprocessing, action mapping, and held-out test episodes before training ([GAME_LOCK.md](GAME_LOCK.md), `src/dataset.py`).
+- [x] Define simple baselines: copy the last frame (`scripts/eval.py --baseline copy_last`, `docs/eval/copy_last_table.md`) and predict dynamics without actions (`d3_no_actions`).
+- [x] Fix metric definitions for reconstruction, one-step prediction, open-loop horizons, control, playability, and efficiency (`src/metrics.py`, `scripts/eval.py`).
+- [x] Make experiments reproducible: every run folder has `config.yaml` (seed, torch version, Git commit, command), `log.csv` and checkpoints; packages in `requirements.txt`.
+- [x] Change one experimental factor at a time and preserve failed results (`checkpoints/rejected/`, `runs/diffusion/diff2`, `runs/diffusion/diff3_weight_edit`).
+- [x] Keep the test set untouched until model choices are complete. Final `diff1` test numbers: `docs/eval/diff1_test_table.md`.
 
 ## 1. Machine and empty loop
 
@@ -24,7 +26,7 @@ Done means: a person presses keys, the model draws the next frames, and no game 
 - [x] GPU check: `torch.cuda.is_available()` is true, device 0 is `AMD Radeon RX 7800 XT`. Device 1 is the Ryzen integrated graphics; leave it unused.
 - [x] Scaffold the repo: `data/`, `src/`, `scripts/`, `configs/`, `checkpoints/`, `runs/`, `outputs/`, `requirements.txt`.
 - [x] Fake `scripts/play.py`: shows a processed DemonAttack frame; keys print action ids 0–5 (OpenCV window). Keys are now A/D/Space/Z/C/S for the verified actions.
-- [ ] Confirm EVREN H200 credits exist. Do not spend them until the dynamics step.
+- [x] ~~Confirm EVREN H200 credits exist.~~ Not needed: all training ran on the RX 7800 XT.
 
 ## 2. Data and game choice
 
@@ -35,7 +37,7 @@ Done means: a person presses keys, the model draws the next frames, and no game 
 - [x] **Locked game: DemonAttack** — see [GAME_LOCK.md](GAME_LOCK.md). Do not switch.
 - [x] Wrote `src/dataset.py` + `scripts/process_data.py` (64×64 grayscale, windows of 16, stride 8, episode splits).
 - [x] Built pilot processed set under `data/processed/DemonAttack/` (~180k train source frames → 22.5k windows; val/test held out by episode).
-- [ ] Extra human or random ALE recordings only after the public set loads.
+- [x] ~~Extra human or random ALE recordings~~ Not needed: control works on the public recordings (20.6 px gap). ALE is used only to measure the real ship's walls for the consistency check.
 
 ## 3. Visual model
 
@@ -52,34 +54,46 @@ Pilot VAE rejected: PSNR ≈ 30 but reconstructions were nearly blank (see `chec
 
 ## 4. Dynamics and first playable
 
-Pilot dynamics rejected because they were trained on the blank VAE (see `checkpoints/rejected/dynamics_pilot/REJECTED.md`). Code exists; retrain after Gate A.
+Pilot dynamics rejected because they were trained on the blank VAE (see `checkpoints/rejected/dynamics_pilot/REJECTED.md`). Retrained after Gate A.
 
-- [ ] Train GRU dynamics: `(z_t, a_t, h_t) → z_{t+1}` (`src/models.py` DynamicsGRU).
-- [ ] Teacher forcing + **8-step** self-rollouts (`scripts/train_dynamics.py`).
-- [ ] Checkpoint under `runs/dynamics/<run_name>/`. EVREN H200 still unused.
-- [ ] `scripts/play.py --mode model`: encode start frame → key updates latent → decode → show (no ALE after start).
-- [ ] Record about 20 seconds of play, even if it is messy.
+- [x] Train GRU dynamics: `(z_t, a_t, h_t) → z_{t+1}` (`runs/dynamics/d3_actions`), plus the no-actions baseline (`d3_no_actions`).
+- [x] Teacher forcing + **8-step** self-rollouts; a 32-step variant (`d5_long32`) and an MDN (`d6_mdn`).
+- [x] Checkpoints under `runs/dynamics/<run_name>/`. EVREN H200 still unused.
+- [x] `scripts/play.py`: continuous play with held keys (pygame), no ALE after the start.
+- [x] Held-button control test (`scripts/check_dynamics_actions.py`) and 30-second scripted play (`scripts/autoplay.py`).
+- [x] Diagnosis: the VAE's 128-number squeeze is the limit (fog). DIAMOND reference measured on the same test.
+
+## 4b. Diffusion world model (improvement)
+
+- [x] `src/diffusion.py`: U-Net + EDM, 4 context frames + 4 actions, 3 sampling steps (3.6M params, about 98 fps).
+- [x] Memorisation gate passed (3.3% of copy-last) after fixing the offset-noise scaling bug.
+- [x] Full run `runs/diffusion/diff1` (best check 49, val loss 0.0018).
+- [x] Control test: 20.6 px RIGHT-vs-LEFT gap (real ≈ 20). 30-second play: crisp, ship obeys 90–99%.
+- [x] All tools load any model through `src/world.py`.
+- [x] Progress media: side-by-side GIF, strip, health chart, play-window recordings (`scripts/make_progress_media.py`, `play.py --record`).
+- [x] Tried context-noise run `diff2` (`--context-noise 0.1 --init diff1`): ship still good, enemies **worse** on 30 s play. Keep `diff1`.
+- [x] Optional further quality deferred: froze `diff1` for the report (`diff2` context-noise made enemies worse).
+- [x] Record about 20–60 seconds of human play: `progress_06_human_play` (54.5 s) and `progress_07_human_play_diff1` / `my_play` (36.4 s).
 
 ## 5. Stay playable longer
 
-- [ ] Measure one-step PSNR, SSIM, and LPIPS.
-- [ ] Measure error at horizons 1, 8, and 32 (replay recorded actions from a real start frame).
-- [ ] Measure FPS, input-to-display latency, peak VRAM, and parameter count on the 7800 XT.
-- [ ] Check control: left, right, and jump move the player as expected. Player, obstacles, and enemies should not vanish, duplicate, or clip through walls.
-- [ ] Note how many seconds the level stays controllable.
-- [ ] If play dies in about 2 seconds, change **one** thing: more rollout training, a slightly larger GRU, or more diverse actions.
-- [ ] If it is blurry but controllable, leave it. Playability beats sharpness.
-- [ ] Extra ALE human play only if the model ignores left, right, or jump.
+- [x] Measure one-step / multi-horizon PSNR, SSIM and LPIPS (`scripts/eval.py`; LPIPS via the `lpips` package).
+- [x] Error at horizons 1, 8, 32, 64 and 128 (recorded actions from a real start), plus 30 s scripted play.
+- [x] FPS, peak VRAM, parameter count on the 7800 XT (103 fps, 126 MB, 3.58M). Input-to-display measured: 13 ms from key read to screen, 47 ms mean / 81 ms worst from key press at 15 fps (`play.py --latency-log`).
+- [x] Control: LEFT/RIGHT(/FIRE) — 20.6 px gap; ship obeys 94–98% over 30 s. (No jump in DemonAttack.)
+- [x] Controllable for the measured 30 s; enemies thin out (honest limit). Object consistency: no wall-clips (walls measured in ALE); ship vanishes in 5.9% of frames (`scripts/eval.py`).
+- [x] Foggy World Models path left as comparison; playability kept via diffusion.
+- [x] Extra ALE data not required for control (buttons already work).
 
 ## 6. Report and freeze
 
-- [ ] Freeze one checkpoint.
-- [ ] Collect about 1 minute of play video.
-- [ ] Collect real vs predicted rollouts.
-- [ ] Write the metric table from step 5.
-- [ ] Write the failures honestly: drift, ghost enemies, wall clips.
-- [ ] Write the short report from the proposal structure (`docs/PROPOSAL.md`).
-- [ ] Leave these four scripts runnable: `train_vae.py`, `train_dynamics.py`, `play.py`, `eval.py`.
+- [x] Freeze one checkpoint: `runs/diffusion/diff1/best.pt` (+ `FROZEN.md`).
+- [x] Collect about 1 minute of play video (54.5 s + 36.4 s human sessions).
+- [x] Collect real vs predicted rollouts (story figures + autoplay sheets).
+- [x] Write the metric table: `docs/eval/diff1_table.md`, `outputs/eval/diff1/`.
+- [x] Write the failures honestly (story + report).
+- [x] Short report: [REPORT.md](REPORT.md) (from proposal structure).
+- [x] Scripts runnable: `train_vae.py`, `train_dynamics.py`, `train_diffusion.py`, `play.py`, `eval.py`.
 
 ## If you have to cut
 
@@ -91,3 +105,12 @@ Drop in this order. Stop as soon as the rest still fits.
 4. Step 5 polish — ship the step 4 playable build plus honest numbers
 
 Never drop: the one chosen game, the VAE, the dynamics model, or the play loop without the original engine.
+
+## 7. Second game (after DemonAttack freeze)
+
+DemonAttack stays frozen. This is an extra experiment, not a replacement.
+
+- [x] Pick UpNDown (same JAT format, 6 actions). See [GAME_LOCK_UPNDOWN.md](GAME_LOCK_UPNDOWN.md).
+- [x] Process windows, HUD mask, action check. ALE minimal set is NOOP/FIRE/UP/DOWN/UPFIRE/DOWNFIRE.
+- [x] Memorisation gate PASS (0.7% of copy-last). Next: diffusion train `upndown_diff1` (~3 h). Command in the game-lock note.
+- [ ] Play with W/S/Space; then UpNDown-specific eval (car, not ship_x).

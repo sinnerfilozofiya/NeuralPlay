@@ -17,6 +17,8 @@ What is measured at every check (val split, never trained on):
 Examples:
   .venv/bin/python scripts/train_diffusion.py --overfit-batch 16            # memorisation gate
   .venv/bin/python scripts/train_diffusion.py --run-name diff1              # real training
+  .venv/bin/python scripts/train_diffusion.py --run-name diff2 --context-noise 0.1 \\
+      --init runs/diffusion/diff1/best.pt --epochs 40                       # fix sparse enemies
 """
 
 from __future__ import annotations
@@ -41,7 +43,13 @@ sys.path.insert(0, str(ROOT))
 
 from scripts.autoplay import health  # noqa: E402
 from scripts.train_dynamics import git_commit, set_seed, ship_err, to_timeline  # noqa: E402
-from src.diffusion import DiffusionConfig, DiffusionImagination, DiffusionWorldModel, save_diffusion  # noqa: E402
+from src.diffusion import (  # noqa: E402
+    DiffusionConfig,
+    DiffusionImagination,
+    DiffusionWorldModel,
+    load_diffusion,
+    save_diffusion,
+)
 from src.metrics import FgCounter, error_overlay, load_hud_mask  # noqa: E402
 
 HORIZONS = (1, 8, 32)
@@ -95,8 +103,9 @@ class Evaluator:
     """Fixed val checks: denoising loss on fixed noise, and dreams along the recorded buttons."""
 
     def __init__(self, data: Frames, lengths: list[int], hud, n_ctx: int, seed: int,
-                 n_loss: int = 2048, n_dream: int = 256):
+                 n_loss: int = 2048, n_dream: int = 256, game: str = "DemonAttack"):
         self.data, self.hud, self.n_ctx, self.seed = data, hud, n_ctx, seed
+        self.game = game
         dev = data.f.device
         t1 = last_context_positions(lengths, n_ctx, 1)
         self.t_loss = torch.from_numpy(t1[np.linspace(0, len(t1) - 1, n_loss).astype(np.int64)]).to(dev)
@@ -140,7 +149,10 @@ class Evaluator:
             res = c.result()
             out[f"play_recall_h{h}"] = res["play_recall"]
             out[f"play_precision_h{h}"] = res["play_precision"]
-            out[f"ship_err_h{h}"], out[f"ship_found_h{h}"] = ship_err(pred[:, h - 1], self.real[:, h - 1])
+            if self.game == "DemonAttack":
+                out[f"ship_err_h{h}"], out[f"ship_found_h{h}"] = ship_err(pred[:, h - 1], self.real[:, h - 1])
+            else:
+                out[f"ship_err_h{h}"], out[f"ship_found_h{h}"] = float("nan"), float("nan")
         hp = health(pred.reshape(-1, 64, 64))
         out["peak"] = float(np.nanmean(hp["peak"]))
         out["enemy_px"] = float(np.nanmean(hp["enemy_px"]))
@@ -187,6 +199,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--overfit-batch", type=int, default=0, help="Memorise this many fixed train samples")
     p.add_argument("--overfit-steps", type=int, default=2000)
+    p.add_argument("--context-noise", type=float, default=0.0,
+                   help="Std of Gaussian added to the 4 remembered screens during training "
+                        "(GameNGen). 0.1 is a small smudge; 0 = off (diff1). Only used while training; "
+                        "play and val dreams stay clean.")
+    p.add_argument("--init", type=Path, default=None,
+                   help="Start from an existing diffusion checkpoint (e.g. runs/diffusion/diff1/best.pt)")
     return p.parse_args()
 
 
@@ -226,7 +244,12 @@ def main() -> None:
     torch.backends.cudnn.benchmark = True
     processed = ROOT / cfg["data"]["processed_dir"]
     stride = int(cfg["data"]["stride"])
-    mcfg = DiffusionConfig(n_actions=int(cfg["dynamics"]["n_actions"]), channels=list(args.channels))
+    game = str(cfg["data"].get("game") or "DemonAttack")
+    mcfg = DiffusionConfig(
+        n_actions=int(cfg["dynamics"]["n_actions"]),
+        channels=list(args.channels),
+        context_noise=args.context_noise,
+    )
     n_ctx = mcfg.n_context
 
     t0 = time.time()
@@ -238,6 +261,15 @@ def main() -> None:
           f"{len(len_va)} val games ({len(f_va)} frames) in {time.time() - t0:.0f}s")
 
     model = DiffusionWorldModel(mcfg).to(device)
+    if args.init is not None:
+        init_path = args.init if args.init.is_absolute() else ROOT / args.init
+        src = load_diffusion(init_path, device)
+        missing, unexpected = model.load_state_dict(src.state_dict(), strict=False)
+        if unexpected:
+            raise RuntimeError(f"--init has unexpected keys: {unexpected}")
+        print(f"Loaded weights from {init_path}"
+              + (f" (ignored config-only keys: {missing})" if missing else ""))
+        del src
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     n_params = sum(p.numel() for p in model.parameters())
 
@@ -246,8 +278,11 @@ def main() -> None:
         return
 
     hud = load_hud_mask(processed / "hud_mask.npy", device)
-    ev = Evaluator(val, len_va, hud, n_ctx, seed)
-    print("Real val frames: peak {peak:.1f}, enemy px {enemy_px:.1f}".format(**ev.real_health))
+    ev = Evaluator(val, len_va, hud, n_ctx, seed, game=game)
+    if game == "DemonAttack":
+        print("Real val frames: peak {peak:.1f}, enemy px {enemy_px:.1f}".format(**ev.real_health))
+    else:
+        print(f"{game}: ship / enemy health numbers are DemonAttack-only; watch val loss and the dream grids.")
 
     run_name = args.run_name or datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir = ROOT / "runs" / "diffusion" / run_name
@@ -262,6 +297,7 @@ def main() -> None:
         "device": str(device),
         "seed": seed,
         "processed_dir": str(processed),
+        "game": game,
         "train_samples": int(len(t_train)),
         "model": asdict(mcfg),
         "params": n_params,
@@ -270,6 +306,8 @@ def main() -> None:
         "warmup": args.warmup,
         "grad_clip": args.grad_clip,
         "batch_size": args.batch_size,
+        "context_noise": args.context_noise,
+        "init": str(args.init) if args.init else None,
         "steps_per_epoch": args.steps_per_epoch,
         "epochs_max": args.epochs,
         "patience": args.patience,
@@ -284,6 +322,7 @@ def main() -> None:
     writer = csv.DictWriter(log_f, fieldnames=fields)
     writer.writeheader()
     print(f"Run {run_name} | params={n_params:,} channels={args.channels} lr={args.lr} batch={args.batch_size} "
+          f"context_noise={args.context_noise} "
           f"{args.steps_per_epoch} steps/epoch, up to {args.epochs} epochs")
 
     t_train_gpu = torch.from_numpy(t_train).to(device)
@@ -328,8 +367,12 @@ def main() -> None:
         print(
             f"epoch {epoch:03d} {row['seconds']:5.0f}s  train={run_loss:.4f}  val={val['loss']:.4f}  "
             "recall/precision " + " ".join(f"h{h}={val[f'play_recall_h{h}']:.2f}/{val[f'play_precision_h{h}']:.2f}" for h in HORIZONS)
-            + "  ship err " + " ".join(f"h{h}={val[f'ship_err_h{h}']:.1f}px" for h in HORIZONS)
-            + f"  peak {val['peak']:.0f} (real {ev.real_health['peak']:.0f})"
+            + (
+                "  ship err " + " ".join(f"h{h}={val[f'ship_err_h{h}']:.1f}px" for h in HORIZONS)
+                + f"  peak {val['peak']:.0f} (real {ev.real_health['peak']:.0f})"
+                if game == "DemonAttack"
+                else ""
+            )
             + ("  *best" if improved else f"  (no gain {stale}/{args.patience})")
         )
         if stale >= args.patience:

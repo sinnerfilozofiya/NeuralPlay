@@ -238,3 +238,6 @@ outputs/**
 
 # Third-party reference code (DIAMOND), not part of NeuralPlay
 external/
+
+# Local demo screen recordings and script
+recordings/

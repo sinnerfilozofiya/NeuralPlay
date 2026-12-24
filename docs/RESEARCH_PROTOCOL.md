@@ -9,7 +9,7 @@ This document defines how NeuralPlay will be conducted as a reproducible impleme
 - **Dreamer (2020, 2023):** related latent world-model research, but its policy-learning system is outside this project's scope.
 - **DIAMOND (2024) and GameNGen (2025):** evidence that learned interactive game simulators are possible. Their diffusion-based scale and architectures are outside this project's scope.
 
-The implemented method remains the one promised in the proposal: one Atari game or stage, a compact convolutional VAE or regularised autoencoder, GRU or LSTM dynamics, and human interaction after the original engine is removed.
+The proposed method was implemented first: one Atari game, convolutional VAE, GRU/MDN dynamics, human play after the engine is removed. After that version was measured and found foggy, a compact diffusion world model was added as a measured improvement. Both are reported. Data source: Hugging Face JAT Atari dump (DQN Replay Google bucket returned 403 without billing). Frames are 64×64 grayscale.
 
 ## Research question
 

@@ -35,4 +35,9 @@ dynamics:
   rollout_steps: 8
   hidden_dim: 256
   n_actions: 6
-  checkpoint: runs/dynamics/d3_actions/best.pt  # passes D2-D4, but the world fades within ~2 s of play (8-step training horizon)
+  checkpoint: runs/dynamics/d3_actions/best.pt  # World Models version (foggy); kept for comparison
+
+# Demo / report imagination (chapter 3b). Prefer this over dynamics.checkpoint for play and eval.
+imagination:
+  type: diffusion
+  checkpoint: runs/diffusion/diff1/best.pt  # FROZEN — see runs/diffusion/diff1/FROZEN.md

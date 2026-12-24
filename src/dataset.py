@@ -38,6 +38,22 @@ ACTION_HINTS = {
     5: "LEFTFIRE",
 }
 
+# ALE minimal set for UpNDown, confirmed with ale_py and scripts/check_upndown_actions.py.
+# LEFT/RIGHT are not in this game's minimal set: 3 is DOWN, not RIGHT.
+UPNDOWN_ACTION_HINTS = {
+    0: "NOOP",
+    1: "FIRE",
+    2: "UP",
+    3: "DOWN",
+    4: "UPFIRE",
+    5: "DOWNFIRE",
+}
+
+GAME_ACTION_HINTS = {
+    "DemonAttack": ACTION_HINTS,
+    "UpNDown": UPNDOWN_ACTION_HINTS,
+}
+
 
 @dataclass(frozen=True)
 class EpisodeRef:
